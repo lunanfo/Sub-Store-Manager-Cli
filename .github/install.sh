@@ -13,7 +13,7 @@ if ! command -v curl &> /dev/null; then
 fi
 
 # 请将以下变量替换为你要安装的 GitHub Release 信息
-GITHUB_REPO_OWNER="nfervor"
+GITHUB_REPO_OWNER="lunanfo"
 GITHUB_REPO_NAME="Sub-Store-Manager-Cli"
 BINARY_NAME="ssm"  # 二进制文件名，不包含后缀
 BIN_DIRECTORY="/usr/local/bin"  # 安装到的目标目录
