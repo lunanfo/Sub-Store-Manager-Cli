@@ -5,7 +5,7 @@ import (
 
 	"sub-store-manager-cli/lib"
 
-	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 )
 
@@ -22,7 +22,7 @@ type Container struct {
 	HostPort        string
 	ContainerType   string
 	DockerfileStr   string
-	DockerContainer types.Container
+	DockerContainer container.Summary
 	Network         string
 	Private         bool
 }

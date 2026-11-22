@@ -122,7 +122,7 @@ func (c *Container) SetDefaultPort() {
 	}
 }
 
-func (c *Container) SetDockerfile(flag string) {
+func (c *Container) SetDockerfile() {
 	switch c.ContainerType {
 	case vars.ContainerTypeFE:
 		c.DockerfileStr = DockerfileStr.FE
@@ -148,11 +148,5 @@ func (c *Container) SetDockerfile(flag string) {
 			c.DockerfileStr = DockerfileStr.NodeWithDataEnv
 		}
 
-		// switch flag {
-		// case "node":
-		//     c.DockerfileStr = DockerfileStr.Node
-		// default:
-		//     lib.PrintError("Not support backend container type.", nil)
-		// }
 	}
 }

@@ -71,7 +71,7 @@ func updateContainer() {
 		}
 	}
 
-	c.SetDockerfile("")
+	c.SetDockerfile()
 	c.CreateImage()
 
 	// 删除旧容器, 启动新容器
