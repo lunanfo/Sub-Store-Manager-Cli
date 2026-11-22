@@ -8,11 +8,10 @@ import (
 	"sub-store-manager-cli/lib"
 	"sub-store-manager-cli/vars"
 
-	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 )
 
-func GetAllContainers() []types.Container {
+func GetAllContainers() []container.Summary {
 	containers, err := dc.ContainerList(dcCtx, container.ListOptions{All: true})
 	if err != nil {
 		lib.PrintError("Failed to list containers:", err)
@@ -20,24 +19,48 @@ func GetAllContainers() []types.Container {
 	return containers
 }
 
+// splitImageRef 把镜像引用拆成名称和标签。
+// 不能直接按 ":" 切分：带 registry 端口的引用（registry:5000/img:tag）会被切错，
+// 而 repos:tag 的旧写法（ssm-backend:2.14.50）仍要正常工作。
+func splitImageRef(ref string) (name string, tag string, ok bool) {
+	colon := strings.LastIndex(ref, ":")
+	slash := strings.LastIndex(ref, "/")
+	if colon < 0 || colon < slash || colon == len(ref)-1 {
+		return "", "", false
+	}
+	return ref[:colon], ref[colon+1:], true
+}
+
+// shortImageName 去掉 registry 和命名空间前缀，只保留仓库名，便于识别镜像类型。
+func shortImageName(name string) string {
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
 func GetSSMContainers() (fec []Container, bec []Container) {
 	containers := GetAllContainers()
 
 	// 遍历容器列表并解析镜像名称
 	for _, c := range containers {
-		imageNameParts := strings.Split(c.Image, ":")
-		if len(imageNameParts) != 2 {
+		if len(c.Names) == 0 {
+			continue
+		}
+
+		imageName, version, ok := splitImageRef(c.Image)
+		if !ok {
 			continue
 		}
 
 		ssmContainer := Container{
-			Name:            c.Names[0][1:],
+			Name:            strings.TrimPrefix(c.Names[0], "/"),
 			DockerContainer: c,
-			ImageName:       imageNameParts[0],
-			Version:         imageNameParts[1],
+			ImageName:       imageName,
+			Version:         version,
 		}
 
-		switch imageNameParts[0] {
+		switch shortImageName(imageName) {
 		case vars.DockerNameFE:
 			ssmContainer.ContainerType = vars.ContainerTypeFE
 			fec = append(fec, ssmContainer)
@@ -68,14 +91,22 @@ func GetContainerByName(n string) (Container, bool) {
 	return Container{}, false
 }
 
-func (c *Container) GetPortInfo() (info PortInfo, error error) {
+func (c *Container) GetPortInfo() (PortInfo, error) {
+	var info PortInfo
+
 	if c.DockerContainer.State != "running" {
-		error = errors.New("container not found or not running")
-		return
+		return info, errors.New("container not found or not running")
 	}
-	info.HostIP = c.DockerContainer.Ports[0].IP
-	info.Public = strconv.Itoa(int(c.DockerContainer.Ports[0].PublicPort))
-	info.Private = strconv.Itoa(int(c.DockerContainer.Ports[0].PrivatePort))
-	info.Type = c.DockerContainer.Ports[0].Type
-	return
+
+	// host network 等模式下没有端口映射，这里必须判空，否则调用方会 panic
+	if len(c.DockerContainer.Ports) == 0 {
+		return info, errors.New("container has no published ports")
+	}
+
+	p := c.DockerContainer.Ports[0]
+	info.HostIP = p.IP
+	info.Public = strconv.Itoa(int(p.PublicPort))
+	info.Private = strconv.Itoa(int(p.PrivatePort))
+	info.Type = p.Type
+	return info, nil
 }
