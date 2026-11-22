@@ -6,7 +6,7 @@ type Dockerfile struct {
 	FE              string
 }
 
-const nodeBase = `FROM node:16-alpine
+const nodeBase = `FROM node:22-alpine
 
 WORKDIR /app
 

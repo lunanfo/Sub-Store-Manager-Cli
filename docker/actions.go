@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/image"
 )
 
 // Start 启动容器
 func (c *Container) Start() {
 	fmt.Printf("Start container %s...\n", c.Name)
 
-	err := dc.ContainerStart(dcCtx, c.DockerContainer.ID, types.ContainerStartOptions{})
+	err := dc.ContainerStart(dcCtx, c.DockerContainer.ID, container.StartOptions{})
 	if err != nil {
 		fmt.Println("Failed to start container: ", err)
 		os.Exit(1)
@@ -38,7 +38,7 @@ func (c *Container) Stop() {
 func (c *Container) Delete() {
 	fmt.Printf("Delete container %s...\n", c.Name)
 
-	err := dc.ContainerRemove(dcCtx, c.DockerContainer.ID, types.ContainerRemoveOptions{Force: true})
+	err := dc.ContainerRemove(dcCtx, c.DockerContainer.ID, container.RemoveOptions{Force: true})
 	if err != nil {
 		fmt.Println("Failed to delete container: ", err)
 		os.Exit(1)
@@ -51,7 +51,7 @@ func (c *Container) Delete() {
 func (c *Container) DeleteImage() {
 	fmt.Printf("Delete image %s...\n", c.ImageName)
 
-	_, err := dc.ImageRemove(dcCtx, c.DockerContainer.ImageID, types.ImageRemoveOptions{Force: true, PruneChildren: true})
+	_, err := dc.ImageRemove(dcCtx, c.DockerContainer.ImageID, image.RemoveOptions{Force: true, PruneChildren: true})
 	if err != nil {
 		fmt.Println("Failed to delete image: ", err)
 		os.Exit(1)

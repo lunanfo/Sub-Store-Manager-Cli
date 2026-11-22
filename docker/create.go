@@ -10,7 +10,7 @@ import (
 	"sub-store-manager-cli/lib"
 	"sub-store-manager-cli/vars"
 
-	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/build"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/network"
@@ -101,7 +101,7 @@ func (c *Container) CreateImage() {
 
 func (c *Container) buildImage(tar *os.File) {
 	// 构建镜像
-	buildOptions := types.ImageBuildOptions{
+	buildOptions := build.ImageBuildOptions{
 		Context:    tar,
 		Dockerfile: "Dockerfile",
 		Tags:       []string{c.ImageName + ":" + c.Version},
@@ -117,7 +117,7 @@ func (c *Container) buildImage(tar *os.File) {
 	formatDockerOutput(buildResponse.Body)
 
 	fmt.Println("\nPrune build cache...")
-	_, err = dc.BuildCachePrune(dcCtx, types.BuildCachePruneOptions{})
+	_, err = dc.BuildCachePrune(dcCtx, build.CachePruneOptions{})
 	if err != nil {
 		lib.PrintError("Failed to prune build cache:", err)
 	}
@@ -186,10 +186,10 @@ func (c *Container) StartImage() {
 	}
 
 	// 启动容器
-	err = dc.ContainerStart(dcCtx, resp.ID, types.ContainerStartOptions{})
+	err = dc.ContainerStart(dcCtx, resp.ID, container.StartOptions{})
 	if err != nil {
 		fmt.Println("Failed to start container: ", err)
-		err = dc.ContainerRemove(dcCtx, resp.ID, types.ContainerRemoveOptions{Force: true})
+		err = dc.ContainerRemove(dcCtx, resp.ID, container.RemoveOptions{Force: true})
 		if err != nil {
 			lib.PrintError("Failed to kill container, please kill it manually.\n", err)
 		}

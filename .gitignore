@@ -27,3 +27,7 @@ resources/
 .idea
 .vscode
 .DS_Store
+
+# Release builds
+dist/
+/ssm

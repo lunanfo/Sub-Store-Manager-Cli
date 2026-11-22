@@ -9,10 +9,11 @@ import (
 	"sub-store-manager-cli/vars"
 
 	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/container"
 )
 
 func GetAllContainers() []types.Container {
-	containers, err := dc.ContainerList(dcCtx, types.ContainerListOptions{All: true})
+	containers, err := dc.ContainerList(dcCtx, container.ListOptions{All: true})
 	if err != nil {
 		lib.PrintError("Failed to list containers:", err)
 	}

@@ -1,64 +1,49 @@
 package docker
 
 import (
-	"context"
 	"fmt"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/client"
+	"github.com/docker/docker/api/types/network"
 )
 
-var (
-	ctx = context.Background()
-	cli *client.Client
-)
-
-func (c *Container) networkIsExist() (types.NetworkResource, error) {
+func (c *Container) networkIsExist() (network.Summary, error) {
 	fmt.Println("Checking network if exist...")
-	networks, err := cli.NetworkList(ctx, types.NetworkListOptions{})
+	networks, err := dc.NetworkList(dcCtx, network.ListOptions{})
 	if err != nil {
-		return types.NetworkResource{}, err
+		return network.Summary{}, err
 	}
 
-	for _, network := range networks {
-		if network.Name == c.Network {
-			return network, nil
+	for _, n := range networks {
+		if n.Name == c.Network {
+			return n, nil
 		}
 	}
 
-	return types.NetworkResource{}, nil
+	return network.Summary{}, nil
 }
 
 func (c *Container) createNetwork() (string, error) {
 	fmt.Println("Creating network...")
-	network, err := cli.NetworkCreate(ctx, c.Network, types.NetworkCreate{
-		CheckDuplicate: true,
-		Driver:         "bridge",
+	net, err := dc.NetworkCreate(dcCtx, c.Network, network.CreateOptions{
+		Driver: "bridge",
 	})
 	if err != nil {
 		return "", err
 	}
 
-	return network.ID, nil
+	return net.ID, nil
 }
 
 func (c *Container) GetNetworkID() (string, error) {
 	fmt.Println("Getting network ID...")
 
-	dClient, err := client.NewClientWithOpts()
-	if err != nil {
-		fmt.Println("Failed to create docker client:", err)
-		return "", err
-	}
-	cli = dClient
-
-	network, err := c.networkIsExist()
+	net, err := c.networkIsExist()
 	if err != nil {
 		fmt.Println("Failed to get network:", err)
 		return "", err
 	}
 
-	if network.ID == "" {
+	if net.ID == "" {
 		fmt.Println("Network not exist, creating...")
 		id, err := c.createNetwork()
 		if err != nil {
@@ -69,5 +54,5 @@ func (c *Container) GetNetworkID() (string, error) {
 	}
 
 	fmt.Println("Network exist, using...")
-	return network.ID, nil
+	return net.ID, nil
 }
