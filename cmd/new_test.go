@@ -1,45 +1,43 @@
 package cmd
 
-import "testing"
+import (
+	"testing"
 
-// TestPrivateFlagIsPrivateByDefault 保证 ssm new 默认绑 127.0.0.1。
-// 历史上默认值是 false（绑 0.0.0.0），会把无鉴权的后端直接暴露到公网。
-func TestPrivateFlagIsPrivateByDefault(t *testing.T) {
-	flag := newCmd.Flags().Lookup("private")
-	if flag == nil {
-		t.Fatal("--private flag is not registered on the new command")
-	}
-	if flag.DefValue != "true" {
-		t.Fatalf("--private default = %q, want \"true\" (bind 127.0.0.1)", flag.DefValue)
-	}
-}
+	"sub-store-manager-cli/vars"
+)
 
-func TestPrivateFlagParsing(t *testing.T) {
-	got := newCmd.Flags().Lookup("private")
-	if got == nil {
-		t.Fatal("--private flag is not registered on the new command")
-	}
-	def := got.DefValue == "true"
-
+// TestResolvePrivate 锁定默认策略：后端私有（数据不能裸奔），前端公开（UI 就是要被访问）；
+// 显式传 --private / --private=false 时以用户为准。
+func TestResolvePrivate(t *testing.T) {
 	cases := []struct {
-		name string
-		args []string
-		want bool
+		name          string
+		containerType string
+		privateFlag   bool
+		changed       bool
+		want          bool
 	}{
-		{"omitted", nil, true},
-		{"bare flag", []string{"--private"}, true},
-		{"explicit false", []string{"--private=false"}, false},
+		{"backend default", vars.ContainerTypeBE, false, false, true},
+		{"frontend default", vars.ContainerTypeFE, false, false, false},
+		{"backend forced public", vars.ContainerTypeBE, false, true, false},
+		{"frontend forced private", vars.ContainerTypeFE, true, true, true},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inputPrivate = def // 恢复默认值后重新解析
-			if err := newCmd.Flags().Parse(c.args); err != nil {
-				t.Fatalf("parse %v: %v", c.args, err)
-			}
-			if inputPrivate != c.want {
-				t.Fatalf("inputPrivate = %v, want %v", inputPrivate, c.want)
+			if got := resolvePrivate(c.containerType, c.privateFlag, c.changed); got != c.want {
+				t.Fatalf("resolvePrivate(%q, %v, %v) = %v, want %v",
+					c.containerType, c.privateFlag, c.changed, got, c.want)
 			}
 		})
+	}
+}
+
+func TestPrivateFlagRegistered(t *testing.T) {
+	flag := newCmd.Flags().Lookup("private")
+	if flag == nil {
+		t.Fatal("--private flag is not registered on the new command")
+	}
+	if flag.Shorthand != "" {
+		t.Fatalf("--private should not have a shorthand (it would collide with -p), got %q", flag.Shorthand)
 	}
 }
