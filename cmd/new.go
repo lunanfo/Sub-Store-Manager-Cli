@@ -5,6 +5,7 @@ import (
 
 	"sub-store-manager-cli/docker"
 	"sub-store-manager-cli/lib"
+	"sub-store-manager-cli/vars"
 
 	"github.com/spf13/cobra"
 )
@@ -13,7 +14,7 @@ var newCmd = &cobra.Command{
 	Use:   "new",
 	Short: "create a new sub-store docker container",
 	Run: func(cmd *cobra.Command, args []string) {
-		newContainer()
+		newContainer(cmd)
 	},
 }
 
@@ -23,16 +24,27 @@ func init() {
 	newCmd.Flags().StringVarP(&inputPort, "port", "p", "", "The port to expose")
 	newCmd.Flags().BoolVarP(&inputType, "interface", "i", false, "The target type to create a sub-store container")
 	newCmd.Flags().StringVarP(&inputNetwork, "network", "", "", "The docker network to connect")
-	newCmd.Flags().BoolVarP(&inputPrivate, "private", "", true, "Host IP is private")
+	newCmd.Flags().BoolVarP(&inputPrivate, "private", "", false,
+		"Bind the container to 127.0.0.1 instead of 0.0.0.0 (default: enabled for backend, disabled for frontend)")
 }
 
-func newContainer() {
+// resolvePrivate 决定容器绑定 127.0.0.1 还是 0.0.0.0。
+// 未显式指定 --private 时按类型取默认：后端私有（数据不能裸奔），前端公开（UI 就是要被访问）。
+// 显式传了 --private / --private=false 则以用户为准。
+func resolvePrivate(containerType string, privateFlag bool, changed bool) bool {
+	if changed {
+		return privateFlag
+	}
+	return containerType == vars.ContainerTypeBE
+}
+
+func newContainer(cmd *cobra.Command) {
 	imageName, imageType := getType()
 	c := docker.Container{
 		ImageName:     imageName,
 		ContainerType: imageType,
 		Network:       inputNetwork,
-		Private:       inputPrivate,
+		Private:       resolvePrivate(imageType, inputPrivate, cmd.Flags().Changed("private")),
 	}
 
 	// 检查是否已有同名容器

@@ -40,8 +40,8 @@ ssm new
 
 - `--network` ：指定一个 docker network，作用等同于 `docker run` 中的 `--network`, 不指定使用 Host 模式，指定则使用 Bridge 模式，若网络存在则加入该网络，若不存在则创建该网络并加入。
 
-- `--private` ：默认将容器绑定到 `127.0.0.1`。传递 `--private=false` 则绑定 `0.0.0.0`。
-  后端与前端容器都适用，且只影响改动之后新建的容器；`ssm update` 会保持原容器的绑定不变。
+- `--private` ：将容器绑定到 `127.0.0.1` 而不是 `0.0.0.0`。后端容器默认开启（后端没有鉴权），前端容器默认关闭；
+  可用 `--private` 或 `--private=false` 显式覆盖。只影响新建容器，`ssm update` 会保持原容器的绑定不变。
 
 
 ### update
