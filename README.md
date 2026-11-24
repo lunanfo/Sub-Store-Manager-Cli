@@ -41,7 +41,9 @@ this command support the following flags:
 
 - `--network` : Specify a docker network, which has the same effect as `--network` in `docker run`. If not specified, use Host mode. If specified, use Bridge mode. If the network exists, join it; if not, create it and then join.
 
-- `--private` : Switch the HostIP of the container to `127.0.0.1`, if not specified, use the default `0.0.0.0`.
+- `--private` : Create the container bound to `127.0.0.1` by default. Pass `--private=false` to bind `0.0.0.0`.
+  This applies to both backend and frontend containers, and only to containers created after the change;
+  `ssm update` keeps the binding of the existing container.
 
 ### update
 
