@@ -41,7 +41,11 @@ ssm new
 - `--network` ：指定一个 docker network，作用等同于 `docker run` 中的 `--network`, 不指定使用 Host 模式，指定则使用 Bridge 模式，若网络存在则加入该网络，若不存在则创建该网络并加入。
 
 - `--private` ：将容器绑定到 `127.0.0.1` 而不是 `0.0.0.0`。后端容器默认开启（后端没有鉴权），前端容器默认关闭；
-  可用 `--private` 或 `--private=false` 显式覆盖。只影响新建容器，`ssm update` 会保持原容器的绑定不变。
+  可用 `--private` 或 `--private=false` 显式覆盖。只影响新建容器，`ssm update` 默认保持原容器的绑定不变。
+
+- `--backend-path` 或 `-b` ：指定后端环境变量 `SUB_STORE_FRONTEND_BACKEND_PATH`（仅后端容器生效，非 `/` 时同时自动开启 `SUB_STORE_BACKEND_PREFIX=true`）。不指定时会自动生成一个 20 位随机安全路径（如 `/a3f9c281b4e07d6512f8`）；若不想改变原有路径，可传入 `/`；也可传入自定义路径。可通过 `ssm ls` 随时查看当前容器的 `Path`。
+
+- `--env` 或 `-e` ：设置额外的容器环境变量（格式 `KEY=VALUE`，可多次传入），例如 `-e SUB_STORE_CORS_ALLOWED_ORIGINS=https://substore.example.com`。
 
 
 ### update
@@ -57,6 +61,12 @@ ssm update
 - `--name` 或 `-n` ：一个正在运行的容器名称，默认名称为 `ssm-backend`。
 
 - `--version` 或 `-v` ：一个 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases) 的版本字符串，默认获取最新版本。如果您更新目标为前端容器，则 `-v` 标志将被忽略，它总是使用最新版本的前端。
+
+- `--private` ：可选，更新时通过 `--private`（`127.0.0.1`）或 `--private=false`（`0.0.0.0`）显式修改绑定地址；不指定时保持原容器绑定不变。
+
+- `--backend-path` 或 `-b` ：设置或覆盖后端环境变量 `SUB_STORE_FRONTEND_BACKEND_PATH`。不指定时自动继承旧容器已有的路径（若旧容器未设置，则自动生成随机路径）；传入 `auto` 可重新生成随机路径；传入 `/` 可设为根路径。即使当前已是目标版本，修改配置也会直接重建容器生效。
+
+- `--env` 或 `-e` ：新增、覆盖或删除容器环境变量（格式 `KEY=VALUE`，传 `KEY=` 可删除该变量，可多次传入）。不指定时自动继承旧容器已有的自定义环境变量。
 
 
 ### start

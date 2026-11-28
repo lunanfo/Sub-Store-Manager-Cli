@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"sub-store-manager-cli/docker"
+	"sub-store-manager-cli/vars"
 
 	"github.com/fatih/color"
 	"github.com/rodaine/table"
@@ -30,7 +31,7 @@ func listAllSSMContainer() {
 	headerFmt := color.New(color.FgGreen, color.Underline).SprintfFunc()
 	columnFmt := color.New(color.FgYellow).SprintfFunc()
 
-	tbl := table.New("Type", "ID", "Version", "Ports", "Status", "Names")
+	tbl := table.New("Type", "ID", "Version", "Ports", "Status", "Names", "Path")
 	tbl.WithHeaderFormatter(headerFmt).WithFirstColumnFormatter(columnFmt)
 
 	for _, c := range append(fel, bel...) {
@@ -40,7 +41,13 @@ func listAllSSMContainer() {
 		} else {
 			portStr = fmt.Sprintf("%s:%s->%s/%s", p.HostIP, p.Public, p.Private, p.Type)
 		}
-		tbl.AddRow(c.ContainerType, c.DockerContainer.ID[:24], c.Version, portStr, c.DockerContainer.State, c.Name)
+		pathStr := "-"
+		if c.ContainerType == vars.ContainerTypeBE {
+			if bp := c.GetBackendPath(); bp != "" {
+				pathStr = bp
+			}
+		}
+		tbl.AddRow(c.ContainerType, c.DockerContainer.ID[:24], c.Version, portStr, c.DockerContainer.State, c.Name, pathStr)
 	}
 
 	tbl.Print()

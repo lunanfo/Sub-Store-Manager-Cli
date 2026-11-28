@@ -11,6 +11,8 @@ var inputVersion = ""
 var inputName = ""
 var inputPort = ""
 var inputNetwork = ""
+var inputBackendPath = ""
+var inputEnvs []string
 var inputType bool
 var inputPrivate bool
 

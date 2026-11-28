@@ -7,11 +7,13 @@ import (
 )
 
 const (
-	Version         = "0.0.12"
-	DockerNameBE    = "ssm-backend"
-	DockerNameFE    = "ssm-frontend"
-	ContainerTypeFE = "frontend"
-	ContainerTypeBE = "backend"
+	Version          = "0.0.12"
+	DockerNameBE     = "ssm-backend"
+	DockerNameFE     = "ssm-frontend"
+	ContainerTypeFE  = "frontend"
+	ContainerTypeBE  = "backend"
+	EnvBackendPath   = "SUB_STORE_FRONTEND_BACKEND_PATH"
+	EnvBackendPrefix = "SUB_STORE_BACKEND_PREFIX"
 )
 
 var (
