@@ -41,3 +41,29 @@ func TestPrivateFlagRegistered(t *testing.T) {
 		t.Fatalf("--private should not have a shorthand (it would collide with -p), got %q", flag.Shorthand)
 	}
 }
+
+func TestBackendPathAndEnvFlagsRegistered(t *testing.T) {
+	for _, tc := range []struct {
+		cmdName   string
+		flagName  string
+		shorthand string
+	}{
+		{"new", "backend-path", "b"},
+		{"new", "env", "e"},
+		{"update", "backend-path", "b"},
+		{"update", "env", "e"},
+		{"update", "private", ""},
+	} {
+		cmd := newCmd
+		if tc.cmdName == "update" {
+			cmd = updateCmd
+		}
+		flag := cmd.Flags().Lookup(tc.flagName)
+		if flag == nil {
+			t.Fatalf("--%s flag is not registered on the %s command", tc.flagName, tc.cmdName)
+		}
+		if flag.Shorthand != tc.shorthand {
+			t.Fatalf("%s --%s shorthand = %q, want %q", tc.cmdName, tc.flagName, flag.Shorthand, tc.shorthand)
+		}
+	}
+}

@@ -25,6 +25,8 @@ type Container struct {
 	DockerContainer container.Summary
 	Network         string
 	Private         bool
+	BackendPath     string
+	Env             []string
 }
 
 type PortInfo struct {

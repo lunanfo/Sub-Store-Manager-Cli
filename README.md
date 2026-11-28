@@ -44,7 +44,11 @@ this command support the following flags:
 - `--private` : Bind the container to `127.0.0.1` instead of `0.0.0.0`. It is enabled by default for backend
   containers (the backend has no authentication) and disabled by default for frontend containers. Pass
   `--private` or `--private=false` to override. Only affects newly created containers; `ssm update` keeps
-  the binding of the existing container.
+  the binding of the existing container unless explicitly overridden.
+
+- `--backend-path` or `-b` : Specify the backend `SUB_STORE_FRONTEND_BACKEND_PATH` environment variable (backend container only; automatically sets `SUB_STORE_BACKEND_PREFIX=true` when not `/`). Auto-generates a 20-character random path (e.g. `/a3f9c281b4e07d6512f8`) if omitted; pass `/` to keep the root path, or pass a custom path. View the configured `Path` anytime with `ssm ls`.
+
+- `--env` or `-e` : Additional container environment variables in `KEY=VALUE` format (repeatable), e.g. `-e SUB_STORE_CORS_ALLOWED_ORIGINS=https://substore.example.com`.
 
 ### update
 
@@ -59,6 +63,12 @@ this command support the following flags:
 - `--name` or `-n` : A name of running container, default name is `ssm-backend`.
 
 - `--version` or `-v` : A [Sub-Store release](https://github.com/sub-store-org/Sub-Store/releases) version string, default is latest. If you update a front-end container, `-v` will be ignored, it always uses the latest version of the front-end.
+
+- `--private` : Optionally override the HostIP binding (`--private` for `127.0.0.1`, `--private=false` for `0.0.0.0`); preserves existing binding if omitted.
+
+- `--backend-path` or `-b` : Set or override `SUB_STORE_FRONTEND_BACKEND_PATH` for a backend container. Preserves the existing container's path when omitted (or auto-generates one if missing on legacy containers); pass `auto` to generate a new random path, or `/` for root path. Changing configuration recreates the container even if the version is unchanged.
+
+- `--env` or `-e` : Set, override, or unset (`KEY=`) container environment variables (repeatable). Preserves existing custom environment variables when omitted.
 
 
 ### start

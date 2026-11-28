@@ -2,6 +2,7 @@ package docker
 
 import (
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -109,4 +110,56 @@ func (c *Container) GetPortInfo() (PortInfo, error) {
 	info.Private = strconv.Itoa(int(p.PrivatePort))
 	info.Type = p.Type
 	return info, nil
+}
+
+func (c *Container) GetBackendPath() string {
+	if c.ContainerType != vars.ContainerTypeBE {
+		return ""
+	}
+	inspect, err := dc.ContainerInspect(dcCtx, c.DockerContainer.ID)
+	if err != nil || inspect.Config == nil {
+		return ""
+	}
+	prefix := vars.EnvBackendPath + "="
+	for _, env := range inspect.Config.Env {
+		if strings.HasPrefix(env, prefix) {
+			return strings.TrimPrefix(env, prefix)
+		}
+	}
+	return ""
+}
+
+// GetCustomEnv 获取容器的自定义环境变量（排除基础镜像默认环境变量及由 BackendPath 管理的变量）
+func (c *Container) GetCustomEnv() []string {
+	inspect, err := dc.ContainerInspect(dcCtx, c.DockerContainer.ID)
+	if err != nil || inspect.Config == nil {
+		return nil
+	}
+
+	var baseEnvSet map[string]bool
+	if imgInspect, imgErr := dc.ImageInspect(dcCtx, inspect.Image); imgErr == nil && imgInspect.Config != nil {
+		baseEnvSet = make(map[string]bool, len(imgInspect.Config.Env))
+		for _, e := range imgInspect.Config.Env {
+			baseEnvSet[e] = true
+		}
+	}
+
+	managedPathPrefix := vars.EnvBackendPath + "="
+	managedRoutePrefix := vars.EnvBackendPrefix + "="
+	var custom []string
+	for _, env := range inspect.Config.Env {
+		if strings.HasPrefix(env, managedPathPrefix) || strings.HasPrefix(env, managedRoutePrefix) {
+			continue
+		}
+		if baseEnvSet != nil {
+			if baseEnvSet[env] {
+				continue
+			}
+		} else if !strings.HasPrefix(env, "SUB_STORE_") {
+			continue
+		}
+		custom = append(custom, env)
+	}
+	sort.Strings(custom)
+	return custom
 }

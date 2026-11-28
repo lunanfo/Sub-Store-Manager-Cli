@@ -26,6 +26,10 @@ func init() {
 	newCmd.Flags().StringVarP(&inputNetwork, "network", "", "", "The docker network to connect")
 	newCmd.Flags().BoolVarP(&inputPrivate, "private", "", false,
 		"Bind the container to 127.0.0.1 instead of 0.0.0.0 (default: enabled for backend, disabled for frontend)")
+	newCmd.Flags().StringVarP(&inputBackendPath, "backend-path", "b", "",
+		"The backend API path (SUB_STORE_FRONTEND_BACKEND_PATH). Auto-generates a random path if omitted; use \"/\" for root path")
+	newCmd.Flags().StringArrayVarP(&inputEnvs, "env", "e", nil,
+		"Additional container environment variables (KEY=VALUE), can be specified multiple times")
 }
 
 // resolvePrivate 决定容器绑定 127.0.0.1 还是 0.0.0.0。
@@ -39,12 +43,31 @@ func resolvePrivate(containerType string, privateFlag bool, changed bool) bool {
 }
 
 func newContainer(cmd *cobra.Command) {
+	lib.ValidateEnvEntries(inputEnvs)
+
 	imageName, imageType := getType()
+	customEnvs := inputEnvs
+	backendPathInput := inputBackendPath
+	if imageType == vars.ContainerTypeBE {
+		if pathFromEnv, found, rest := lib.ExtractEnvKey(customEnvs, vars.EnvBackendPath); found {
+			if backendPathInput == "" {
+				backendPathInput = pathFromEnv
+			}
+			customEnvs = rest
+		}
+		_, _, customEnvs = lib.ExtractEnvKey(customEnvs, vars.EnvBackendPrefix)
+	}
+
 	c := docker.Container{
 		ImageName:     imageName,
 		ContainerType: imageType,
 		Network:       inputNetwork,
 		Private:       resolvePrivate(imageType, inputPrivate, cmd.Flags().Changed("private")),
+		Env:           lib.MergeEnv(nil, customEnvs),
+	}
+
+	if c.ContainerType == vars.ContainerTypeBE {
+		c.BackendPath = lib.NormalizeBackendPath(backendPathInput)
 	}
 
 	// 检查是否已有同名容器

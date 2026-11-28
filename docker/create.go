@@ -159,6 +159,9 @@ func (c *Container) StartImage() {
 	}
 	switch c.ContainerType {
 	case vars.ContainerTypeFE:
+		if len(c.Env) > 0 {
+			containerConfig.Env = append(containerConfig.Env, c.Env...)
+		}
 		hostConfig.PortBindings = nat.PortMap{
 			"80/tcp": []nat.PortBinding{
 				{
@@ -168,6 +171,14 @@ func (c *Container) StartImage() {
 			},
 		}
 	case vars.ContainerTypeBE:
+		env := append([]string{}, c.Env...)
+		if c.BackendPath != "" {
+			env = lib.MergeEnv(env, []string{fmt.Sprintf("%s=%s", vars.EnvBackendPath, c.BackendPath)})
+			if c.BackendPath != "/" {
+				env = lib.MergeEnv(env, []string{fmt.Sprintf("%s=true", vars.EnvBackendPrefix)})
+			}
+		}
+		containerConfig.Env = env
 		configDir := filepath.Join(vars.ConfigDir, c.Name)
 		hostConfig.Binds = append(hostConfig.Binds, configDir+":/app/config")
 		hostConfig.PortBindings = nat.PortMap{
@@ -209,4 +220,10 @@ func (c *Container) StartImage() {
 	}
 
 	fmt.Println("Container started successfully. You can use `ssm ls` to view the container status.")
+	if c.ContainerType == vars.ContainerTypeBE && c.BackendPath != "" {
+		fmt.Printf("Backend API Path (%s): %s\n", vars.EnvBackendPath, c.BackendPath)
+	}
+	for _, env := range c.Env {
+		fmt.Printf("Custom Env: %s\n", env)
+	}
 }
