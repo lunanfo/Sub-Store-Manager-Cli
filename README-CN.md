@@ -116,6 +116,10 @@ ssm delete <name>
 ssm ls
 ```
 
+该命令支持以下 `flag`：
+
+- `--env` 或 `-e` ：展开显示各容器的自定义环境变量（包含 `SUB_STORE_FRONTEND_BACKEND_PATH`、`SUB_STORE_CORS_ALLOWED_ORIGINS` 白名单列表等）。
+
 
 ### version
 

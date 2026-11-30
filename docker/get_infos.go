@@ -131,6 +131,15 @@ func (c *Container) GetBackendPath() string {
 
 // GetCustomEnv 获取容器的自定义环境变量（排除基础镜像默认环境变量及由 BackendPath 管理的变量）
 func (c *Container) GetCustomEnv() []string {
+	return c.getContainerEnv(false)
+}
+
+// GetDisplayEnv 获取用于展示的容器环境变量（排除基础镜像默认环境变量，保留路径与自定义变量）
+func (c *Container) GetDisplayEnv() []string {
+	return c.getContainerEnv(true)
+}
+
+func (c *Container) getContainerEnv(includeManaged bool) []string {
 	inspect, err := dc.ContainerInspect(dcCtx, c.DockerContainer.ID)
 	if err != nil || inspect.Config == nil {
 		return nil
@@ -148,7 +157,7 @@ func (c *Container) GetCustomEnv() []string {
 	managedRoutePrefix := vars.EnvBackendPrefix + "="
 	var custom []string
 	for _, env := range inspect.Config.Env {
-		if strings.HasPrefix(env, managedPathPrefix) || strings.HasPrefix(env, managedRoutePrefix) {
+		if !includeManaged && (strings.HasPrefix(env, managedPathPrefix) || strings.HasPrefix(env, managedRoutePrefix)) {
 			continue
 		}
 		if baseEnvSet != nil {
