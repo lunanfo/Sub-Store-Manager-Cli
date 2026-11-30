@@ -118,6 +118,10 @@ List all sub-store Docker containers.
 ssm ls
 ```
 
+this command support the following flags:
+
+- `--env` or `-e` : Expand and display container custom environment variables (including `SUB_STORE_FRONTEND_BACKEND_PATH` and `SUB_STORE_CORS_ALLOWED_ORIGINS`).
+
 
 ### version
 
