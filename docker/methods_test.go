@@ -34,6 +34,9 @@ func TestFrontendDockerfileHasNoDebianBullseye(t *testing.T) {
 		t.Fatalf("frontend Dockerfile should not depend on EOL debian bullseye or apt-get:\n%s", DockerfileStr.FE)
 	}
 	if !strings.Contains(DockerfileStr.FE, "COPY nginx.conf /etc/nginx/conf.d/default.conf") {
-		t.Fatalf("frontend Dockerfile should copy downloaded nginx.conf directly:\n%s", DockerfileStr.FE)
+		t.Fatalf("frontend Dockerfile should copy embedded nginx.conf directly:\n%s", DockerfileStr.FE)
+	}
+	if !strings.Contains(FrontendNginxConf, "root /app/www;") || !strings.Contains(FrontendNginxConf, "try_files $uri $uri/ /index.html;") {
+		t.Fatalf("embedded FrontendNginxConf is missing expected SPA directives:\n%s", FrontendNginxConf)
 	}
 }

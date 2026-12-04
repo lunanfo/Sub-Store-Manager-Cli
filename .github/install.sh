@@ -1,4 +1,4 @@
-#!/bin/env bash
+#!/usr/bin/env bash
 
 # 检测是否已安装 Docker
 if ! command -v docker &> /dev/null; then
@@ -38,7 +38,7 @@ fi
 
 BINARY_FILENAME="${BINARY_NAME}_${OS}_${ARCH}"
 if [ "$OS" == "windows" ]; then
-  BINARY_FILENAME=BINARY_FILENAME".exe"
+  BINARY_FILENAME="${BINARY_FILENAME}.exe"
 fi
 
 

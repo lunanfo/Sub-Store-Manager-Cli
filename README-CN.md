@@ -10,10 +10,10 @@
 您可以通过运行以下命令来安装这个工具：
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/nfervor/Sub-Store-Manager-Cli/master/.github/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/lunanfo/Sub-Store-Manager-Cli/master/.github/install.sh | bash
 ```
 
-或者您可以下载 [Release 文件](https://github.com/DesnLee/Sub-Store-Manager-Cli/releases)，并手动配置环境变量和程序名称。
+或者您可以下载 [Release 文件](https://github.com/lunanfo/Sub-Store-Manager-Cli/releases)，并手动配置环境变量和程序名称。
 
 
 # 使用方法
