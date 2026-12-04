@@ -2,7 +2,7 @@
 
 [English](./README.md) | 简体中文
 
-用于管理 [Sub-Store](https://github.com/sub-store-org/Sub-Store) 后端服务的命令行工具。由于该工具基于 [Docker](https://www.docker.com/)，您需要先安装 Docker。
+用于管理 [Sub-Store](https://github.com/sub-store-org/Sub-Store) 前后端服务的命令行工具。由于该工具基于 [Docker](https://www.docker.com/)，您需要先安装 Docker。
 
 
 # 安装
@@ -13,7 +13,7 @@
 curl -sSL https://raw.githubusercontent.com/lunanfo/Sub-Store-Manager-Cli/master/.github/install.sh | bash
 ```
 
-或者您可以下载 [Release 文件](https://github.com/DesnLee/Sub-Store-Manager-Cli/releases)，并手动配置环境变量和程序名称。
+或者您可以下载 [Release 文件](https://github.com/lunanfo/Sub-Store-Manager-Cli/releases)，并手动配置环境变量和程序名称。
 
 
 # 使用方法
@@ -32,13 +32,13 @@ ssm new
 
 - `--interface` 或 `-i` ：当您传递 `-i` 标志时，将创建前端容器而不是后端容器。默认行为是创建一个后端容器。
  
-- `--name` 或 `-n` ：容器的唯一名称，默认名称为 `ssm-backend`，如果您传递了 `-i` 标标志来创建一个前端容器，则默认名称为 `ssm-frontend`。此名称将用于管理持久化数据，只要不手动删除该名称的持久化数据，或者使用 `ssm delete -c` 标志执行删除操作，无论是如何删除/重建容器，只要使用此名称都可以访问该数据。
+- `--name` 或 `-n` ：容器的唯一名称，默认名称为 `ssm-backend`，如果您传递了 `-i` 标志来创建一个前端容器，则默认名称为 `ssm-frontend`。此名称将用于管理持久化数据，只要不手动删除该名称的持久化数据，或者使用 `ssm delete -c` 标志执行删除操作，无论是如何删除/重建容器，只要使用此名称都可以访问该数据。
 
-- `--version` 或 `-v` ：一个 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases) 的版本字符串，默认获取最新版本。如果您传递了 `-i` 标志来创建前端容器，则 `-v` 标志将被忽略，它总是使用最新版本的前端。
+- `--version` 或 `-v` ：指定版本字符串（后端对应 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases)，传递 `-i` 创建前端时对应 [Sub-Store-Front-End Release](https://github.com/sub-store-org/Sub-Store-Front-End/releases)），默认获取最新版本。
 
-- `--port` 或 `-p` ：指定端口映射，默认为 `3000`，且必须可用，如果您传递了 `-i` 标标志来创建一个前端容器，则默认端口为 `80`。如果你想使用域名访问服务，则需要使用反向代理工具（如 Nginx 或 Caddy）手动代理该端口。
+- `--port` 或 `-p` ：指定端口映射，默认为 `3000`，且必须可用，如果您传递了 `-i` 标志来创建一个前端容器，则默认端口为 `80`。如果你想使用域名访问服务，则需要使用反向代理工具（如 Nginx 或 Caddy）手动代理该端口。
 
-- `--network` ：指定一个 docker network，作用等同于 `docker run` 中的 `--network`, 不指定使用 Host 模式，指定则使用 Bridge 模式，若网络存在则加入该网络，若不存在则创建该网络并加入。
+- `--network` ：指定一个 docker network，作用等同于 `docker run` 中的 `--network`。不指定时使用 Docker 默认 bridge 网络；指定时若网络存在则加入该自定义 bridge 网络，若不存在则创建并加入。
 
 - `--private` ：将容器绑定到 `127.0.0.1` 而不是 `0.0.0.0`。后端容器默认开启（后端没有鉴权），前端容器默认关闭；
   可用 `--private` 或 `--private=false` 显式覆盖。只影响新建容器，`ssm update` 默认保持原容器的绑定不变。
@@ -60,7 +60,7 @@ ssm update
 
 - `--name` 或 `-n` ：一个正在运行的容器名称，默认名称为 `ssm-backend`。
 
-- `--version` 或 `-v` ：一个 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases) 的版本字符串，默认获取最新版本。如果您更新目标为前端容器，则 `-v` 标志将被忽略，它总是使用最新版本的前端。
+- `--version` 或 `-v` ：目标版本字符串（后端对应 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases)，前端对应 [Sub-Store-Front-End Release](https://github.com/sub-store-org/Sub-Store-Front-End/releases)），默认获取最新版本。
 
 - `--private` ：可选，更新时通过 `--private`（`127.0.0.1`）或 `--private=false`（`0.0.0.0`）显式修改绑定地址；不指定时保持原容器绑定不变。
 
@@ -76,7 +76,7 @@ ssm update
 > 基本等价于 `docker start <name>`.
 
 ```bash
-ssm new <name>
+ssm start <name>
 ```
 
 
@@ -95,7 +95,7 @@ ssm stop <name>
 
 删除一个 Sub-Store Docker 容器，默认名称为 `ssm-backend`。
 
-> 基本等价于 `docker rm <name>`.
+> 基本等价于 `docker rm -f <name>`.
 
 ```bash
 ssm delete <name>
@@ -108,7 +108,7 @@ ssm delete <name>
 
 ### list
 
-列出所有 Sub-Store Docker 容器。
+列出所有 Sub-Store Docker 容器（包含后端 `Path` 列）。
 
 > 基本等价于 `docker ps -a` 并过滤以 `ssm` 镜像启动的容器。
 

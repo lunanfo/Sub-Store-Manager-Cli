@@ -2,7 +2,7 @@
 
 English | [简体中文](./README-CN.md)
 
-A CLI tool for managing [Sub-Store](https://github.com/sub-store-org/Sub-Store) backend service. Because of this tool based on [docker](https://www.docker.com/), you should install docker first.
+A CLI tool for managing [Sub-Store](https://github.com/sub-store-org/Sub-Store) backend and frontend services. Because this tool is based on [docker](https://www.docker.com/), you should install docker first.
 
 
 # Install
@@ -13,7 +13,7 @@ You can install this tool by running the following command:
 curl -sSL https://raw.githubusercontent.com/lunanfo/Sub-Store-Manager-Cli/master/.github/install.sh | bash
 ```
 
-Or you can download [release binary](https://github.com/DesnLee/Sub-Store-Manager-Cli/releases) and configure your environment variable manually.
+Or you can download [release binary](https://github.com/lunanfo/Sub-Store-Manager-Cli/releases) and configure your environment variable manually.
 
 
 # Usage
@@ -35,11 +35,11 @@ this command support the following flags:
 
 - `--name` or `-n` : A unique name for the container, default name is `ssm-backend`, If you create a frontend container with the `-i` flag, the default name will be `ssm-frontend`. This name will be used to manage persistent data. As long as the persistent data with this name is not manually deleted, or execute `ssm delete` with `-c` flag, it will be accessible whenever the container is rebuilt or when the image is deleted and then launched using this name.
 
-- `--version` or `-v` : A [Sub-Store release](https://github.com/sub-store-org/Sub-Store/releases) version string, default is latest. If you pass `-i` to create a front-end container, `-v` will be ignored, it always uses the latest version of the front-end.
+- `--version` or `-v` : A release version string ([Sub-Store](https://github.com/sub-store-org/Sub-Store/releases) for backend, or [Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End/releases) when `-i` is passed), default is latest.
 
 - `--port` or `-p` : To successfully create a new Docker container, you need to specify the port mapping. The default port is `3000`, and it must be available. If you pass `-i` to create a front-end container, the default port will be `80`. If you want to access the container using a domain name, you will need to manually proxy this port with a reverse proxy tool such as Nginx or Caddy.
 
-- `--network` : Specify a docker network, which has the same effect as `--network` in `docker run`. If not specified, use Host mode. If specified, use Bridge mode. If the network exists, join it; if not, create it and then join.
+- `--network` : Specify a docker network, which has the same effect as `--network` in `docker run`. If not specified, uses Docker's default bridge network; if specified, joins the custom bridge network (creating it if it does not exist).
 
 - `--private` : Bind the container to `127.0.0.1` instead of `0.0.0.0`. It is enabled by default for backend
   containers (the backend has no authentication) and disabled by default for frontend containers. Pass
@@ -62,7 +62,7 @@ this command support the following flags:
 
 - `--name` or `-n` : A name of running container, default name is `ssm-backend`.
 
-- `--version` or `-v` : A [Sub-Store release](https://github.com/sub-store-org/Sub-Store/releases) version string, default is latest. If you update a front-end container, `-v` will be ignored, it always uses the latest version of the front-end.
+- `--version` or `-v` : A target release version string ([Sub-Store](https://github.com/sub-store-org/Sub-Store/releases) for backend, or [Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End/releases) for frontend), default is latest.
 
 - `--private` : Optionally override the HostIP binding (`--private` for `127.0.0.1`, `--private=false` for `0.0.0.0`); preserves existing binding if omitted.
 
@@ -78,7 +78,7 @@ Start a non-running sub-store Docker container by name, default name set as `ssm
 > Equivalent to `docker start <name>`.
 
 ```bash
-ssm new <name>
+ssm start <name>
 ```
 
 
@@ -110,7 +110,7 @@ this command support the following flags:
 
 ### list
 
-List all sub-store Docker containers.
+List all sub-store Docker containers (including the backend `Path` column).
 
 > Equivalent to `docker ps -a`, filter which container started by `ssm` image.
 
