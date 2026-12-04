@@ -19,8 +19,11 @@ func InitHttpClient() {
 }
 
 func DownloadFile(url string, path string) {
-	_, err := HC.R().SetOutput(path).Get(url)
+	resp, err := HC.R().SetOutput(path).Get(url)
 	if err != nil {
 		PrintError("Failed to download file:", err)
+	}
+	if resp.IsError() {
+		PrintError("Failed to download file ("+resp.Status()+"): "+url, nil)
 	}
 }

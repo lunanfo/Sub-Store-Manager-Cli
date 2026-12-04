@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	Version          = "0.0.13"
+	Version          = "0.0.14"
 	DockerNameBE     = "ssm-backend"
 	DockerNameFE     = "ssm-frontend"
 	ContainerTypeFE  = "frontend"

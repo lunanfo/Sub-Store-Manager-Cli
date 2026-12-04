@@ -2,6 +2,7 @@ package docker
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,31 +14,29 @@ import (
 	"sub-store-manager-cli/vars"
 )
 
-func formatDockerOutput(body io.ReadCloser) {
-	// 解析构建输出并格式化输出
+func parseDockerBuildOutput(body io.Reader, out io.Writer) error {
 	decoder := json.NewDecoder(body)
 	for {
 		var message map[string]interface{}
 		if err := decoder.Decode(&message); err == io.EOF {
-			break
+			return nil
 		} else if err != nil {
-			lib.PrintError("Failed to decode message:", err)
+			return fmt.Errorf("failed to decode message: %w", err)
 		}
 
 		if stream, ok := message["stream"].(string); ok {
-			fmt.Print(stream)
+			fmt.Fprint(out, stream)
 		}
-		// else if status, ok := message["status"].(string); ok {
-		//     fmt.Print(status)
-		//     if progressDetail, ok := message["progressDetail"].(map[string]interface{}); ok {
-		//         if _, exists := progressDetail["current"]; exists {
-		//             fmt.Printf(" %v/%v", progressDetail["current"], progressDetail["total"])
-		//         }
-		//     }
-		//     fmt.Print("\n")
-		// } else if errorMessage, ok := message["error"].(string); ok {
-		//     fmt.Printf("Error: %s\n", errorMessage)
-		// }
+		if errorMessage, ok := message["error"].(string); ok && errorMessage != "" {
+			return errors.New(errorMessage)
+		}
+	}
+}
+
+func formatDockerOutput(body io.ReadCloser) {
+	// 解析构建输出并格式化输出；若构建流返回 error 则立即报错退出，避免后续误删旧容器
+	if err := parseDockerBuildOutput(body, os.Stdout); err != nil {
+		lib.PrintError("Failed to build image:", err)
 	}
 }
 
