@@ -4,15 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"time"
 
 	"sub-store-manager-cli/lib"
 	"sub-store-manager-cli/vars"
 
 	"github.com/docker/docker/api/types/build"
 	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/go-connections/nat"
 )
@@ -208,18 +205,6 @@ func (c *Container) StartImage() {
 		if err != nil {
 			lib.PrintError("Failed to kill container, please kill it manually.\n", err)
 		}
-		os.Exit(1)
-	}
-
-	now := time.Now()
-	seconds := now.Unix()
-	nanoseconds := now.UnixNano()
-	untilValue := strconv.FormatInt(seconds, 10) + "." + strconv.FormatInt(nanoseconds, 10)
-	pruneFilters := filters.NewArgs()
-	pruneFilters.Add("until", untilValue)
-	_, err = dc.ContainersPrune(dcCtx, pruneFilters)
-	if err != nil {
-		fmt.Printf("Failed to prune containers: %s\n", err)
 		os.Exit(1)
 	}
 

@@ -2,6 +2,7 @@ package docker
 
 import (
 	"errors"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"sub-store-manager-cli/vars"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/go-connections/nat"
 )
 
 func GetAllContainers() []container.Summary {
@@ -74,7 +76,7 @@ func GetSSMContainers() (fec []Container, bec []Container) {
 }
 
 func GetContainerByName(n string) (Container, bool) {
-	// 检查是否存在正在运行的名字为n的容器
+	// 检查是否存在名字为n的容器
 	fel, bel := GetSSMContainers()
 
 	for _, fec := range fel {
@@ -92,6 +94,42 @@ func GetContainerByName(n string) (Container, bool) {
 	return Container{}, false
 }
 
+func isIPv4(ipStr string) bool {
+	ip := net.ParseIP(ipStr)
+	return ip != nil && ip.To4() != nil
+}
+
+// selectPublishedPort 从容器端口列表中挑选已发布的端口映射，跳过未发布端口并优先选择 IPv4 绑定。
+func selectPublishedPort(ports []container.Port) (PortInfo, bool) {
+	var fallback *container.Port
+	for i := range ports {
+		p := &ports[i]
+		if p.PublicPort == 0 {
+			continue
+		}
+		if isIPv4(p.IP) {
+			return PortInfo{
+				HostIP:  p.IP,
+				Public:  strconv.Itoa(int(p.PublicPort)),
+				Private: strconv.Itoa(int(p.PrivatePort)),
+				Type:    p.Type,
+			}, true
+		}
+		if fallback == nil {
+			fallback = p
+		}
+	}
+	if fallback == nil {
+		return PortInfo{}, false
+	}
+	return PortInfo{
+		HostIP:  fallback.IP,
+		Public:  strconv.Itoa(int(fallback.PublicPort)),
+		Private: strconv.Itoa(int(fallback.PrivatePort)),
+		Type:    fallback.Type,
+	}, true
+}
+
 func (c *Container) GetPortInfo() (PortInfo, error) {
 	var info PortInfo
 
@@ -100,16 +138,118 @@ func (c *Container) GetPortInfo() (PortInfo, error) {
 	}
 
 	// host network 等模式下没有端口映射，这里必须判空，否则调用方会 panic
-	if len(c.DockerContainer.Ports) == 0 {
+	info, ok := selectPublishedPort(c.DockerContainer.Ports)
+	if !ok {
 		return info, errors.New("container has no published ports")
 	}
-
-	p := c.DockerContainer.Ports[0]
-	info.HostIP = p.IP
-	info.Public = strconv.Itoa(int(p.PublicPort))
-	info.Private = strconv.Itoa(int(p.PrivatePort))
-	info.Type = p.Type
 	return info, nil
+}
+
+func portInfoFromBindings(bindings nat.PortMap, containerType string) (PortInfo, error) {
+	if len(bindings) == 0 {
+		return PortInfo{}, errors.New("container has no configured port bindings")
+	}
+
+	preferredPort := nat.Port("3000/tcp")
+	if containerType == vars.ContainerTypeFE {
+		preferredPort = nat.Port("80/tcp")
+	}
+
+	keys := make([]nat.Port, 0, len(bindings))
+	if _, ok := bindings[preferredPort]; ok {
+		keys = append(keys, preferredPort)
+	}
+	var rest []string
+	for k := range bindings {
+		if k != preferredPort {
+			rest = append(rest, string(k))
+		}
+	}
+	sort.Strings(rest)
+	for _, k := range rest {
+		keys = append(keys, nat.Port(k))
+	}
+
+	for _, portKey := range keys {
+		list := bindings[portKey]
+		var fallback *nat.PortBinding
+		for i := range list {
+			b := &list[i]
+			if b.HostPort == "" {
+				continue
+			}
+			hostIP := b.HostIP
+			if hostIP == "" {
+				hostIP = "0.0.0.0"
+			}
+			if isIPv4(hostIP) {
+				return PortInfo{
+					HostIP:  hostIP,
+					Public:  b.HostPort,
+					Private: portKey.Port(),
+					Type:    portKey.Proto(),
+				}, nil
+			}
+			if fallback == nil {
+				fallback = b
+			}
+		}
+		if fallback != nil {
+			hostIP := fallback.HostIP
+			if hostIP == "" {
+				hostIP = "0.0.0.0"
+			}
+			return PortInfo{
+				HostIP:  hostIP,
+				Public:  fallback.HostPort,
+				Private: portKey.Port(),
+				Type:    portKey.Proto(),
+			}, nil
+		}
+	}
+
+	return PortInfo{}, errors.New("container has no configured port bindings")
+}
+
+// GetConfiguredPortInfo 从容器配置中读取端口映射（适用于容器已停止的场景）。
+func (c *Container) GetConfiguredPortInfo() (PortInfo, error) {
+	inspect, err := dc.ContainerInspect(dcCtx, c.DockerContainer.ID)
+	if err != nil {
+		return PortInfo{}, err
+	}
+	if inspect.HostConfig == nil {
+		return PortInfo{}, errors.New("container has no host config")
+	}
+	return portInfoFromBindings(inspect.HostConfig.PortBindings, c.ContainerType)
+}
+
+func resolveContainerNetwork(summary container.Summary) string {
+	mode := summary.HostConfig.NetworkMode
+	if mode != "" {
+		if mode == "default" || mode == "bridge" {
+			return ""
+		}
+		return mode
+	}
+	if summary.NetworkSettings == nil || len(summary.NetworkSettings.Networks) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(summary.NetworkSettings.Networks))
+	for name := range summary.NetworkSettings.Networks {
+		if name != "" && name != "default" && name != "bridge" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	sort.Strings(names)
+	return names[0]
+}
+
+// GetNetwork 返回容器连接的自定义网络名称，默认 bridge 网络返回空字符串。
+func (c *Container) GetNetwork() string {
+	return resolveContainerNetwork(c.DockerContainer)
 }
 
 func (c *Container) GetBackendPath() string {

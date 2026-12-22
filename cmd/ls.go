@@ -98,7 +98,11 @@ func listAllSSMContainer() {
 				pathStr = bp
 			}
 		}
-		tbl.AddRow(c.ContainerType, c.DockerContainer.ID[:24], c.Version, portStr, c.DockerContainer.State, c.Name, pathStr)
+		id := c.DockerContainer.ID
+		if len(id) > 24 {
+			id = id[:24]
+		}
+		tbl.AddRow(c.ContainerType, id, c.Version, portStr, c.DockerContainer.State, c.Name, pathStr)
 	}
 
 	tbl.Print()

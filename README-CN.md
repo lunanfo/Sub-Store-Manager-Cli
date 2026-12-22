@@ -62,6 +62,8 @@ ssm update
 
 - `--version` 或 `-v` ：目标版本字符串（后端对应 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases)，前端对应 [Sub-Store-Front-End Release](https://github.com/sub-store-org/Sub-Store-Front-End/releases)），默认获取最新版本。
 
+- `--network` ：可选，更新时显式修改容器连接的 Docker 网络（不指定时自动保留原容器网络；传入 `bridge` 或 `""` 可恢复默认桥接网络）。
+
 - `--private` ：可选，更新时通过 `--private`（`127.0.0.1`）或 `--private=false`（`0.0.0.0`）显式修改绑定地址；不指定时保持原容器绑定不变。
 
 - `--backend-path` 或 `-b` ：设置或覆盖后端环境变量 `SUB_STORE_FRONTEND_BACKEND_PATH`。不指定时自动继承旧容器已有的路径（若旧容器未设置，则自动生成随机路径）；传入 `auto` 可重新生成随机路径；传入 `/` 可设为根路径。即使当前已是目标版本，修改配置也会直接重建容器生效。

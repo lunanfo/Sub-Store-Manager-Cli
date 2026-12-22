@@ -64,6 +64,8 @@ this command support the following flags:
 
 - `--version` or `-v` : A target release version string ([Sub-Store](https://github.com/sub-store-org/Sub-Store/releases) for backend, or [Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End/releases) for frontend), default is latest.
 
+- `--network` : Optionally override the docker network (preserves existing network if omitted; pass `bridge` or `""` to reset to the default bridge network).
+
 - `--private` : Optionally override the HostIP binding (`--private` for `127.0.0.1`, `--private=false` for `0.0.0.0`); preserves existing binding if omitted.
 
 - `--backend-path` or `-b` : Set or override `SUB_STORE_FRONTEND_BACKEND_PATH` for a backend container. Preserves the existing container's path when omitted (or auto-generates one if missing on legacy containers); pass `auto` to generate a new random path, or `/` for root path. Changing configuration recreates the container even if the version is unchanged.
