@@ -203,3 +203,114 @@ func TestDeleteImageReturnsErrorWithoutForce(t *testing.T) {
 		t.Fatalf("DeleteImage should not force-remove images in use, got force=%q", sawForce)
 	}
 }
+
+func TestContainerNameInList(t *testing.T) {
+	list := []container.Summary{
+		{Names: []string{"/nginx-proxy"}},
+		{Names: []string{"/ssm-backend"}},
+	}
+	if !containerNameInList(list, "nginx-proxy") {
+		t.Fatal("expected non-ssm container name collision to be detected")
+	}
+	if containerNameInList(list, "other") {
+		t.Fatal("unexpected match for non-existent container name")
+	}
+}
+
+func TestBuildContainerConfigsNetworkModes(t *testing.T) {
+	t.Run("host network sets NetworkMode and skips PortBindings", func(t *testing.T) {
+		c := &Container{
+			Name:          "ssm-backend",
+			ImageName:     vars.DockerNameBE,
+			Version:       "2.45.0",
+			ContainerType: vars.ContainerTypeBE,
+			Network:       "host",
+			HostPort:      "3000",
+			Private:       true,
+		}
+		_, hostCfg, netCfg := buildContainerConfigs(c)
+		if hostCfg.NetworkMode != "host" {
+			t.Fatalf("NetworkMode = %q, want host", hostCfg.NetworkMode)
+		}
+		if len(hostCfg.PortBindings) != 0 {
+			t.Fatalf("expected no PortBindings for host network, got %v", hostCfg.PortBindings)
+		}
+		if len(netCfg.EndpointsConfig) != 0 {
+			t.Fatalf("expected no EndpointsConfig for host network, got %v", netCfg.EndpointsConfig)
+		}
+	})
+
+	t.Run("custom bridge network sets EndpointsConfig and PortBindings", func(t *testing.T) {
+		c := &Container{
+			Name:          "ssm-backend",
+			ImageName:     vars.DockerNameBE,
+			Version:       "2.45.0",
+			ContainerType: vars.ContainerTypeBE,
+			Network:       "my-net",
+			HostPort:      "3001",
+			Private:       true,
+		}
+		_, hostCfg, netCfg := buildContainerConfigs(c)
+		if hostCfg.NetworkMode != "" {
+			t.Fatalf("NetworkMode = %q, want empty", hostCfg.NetworkMode)
+		}
+		if _, ok := netCfg.EndpointsConfig["my-net"]; !ok {
+			t.Fatalf("missing my-net in EndpointsConfig: %v", netCfg.EndpointsConfig)
+		}
+		if len(hostCfg.PortBindings["3000/tcp"]) != 1 || hostCfg.PortBindings["3000/tcp"][0].HostPort != "3001" {
+			t.Fatalf("unexpected PortBindings: %v", hostCfg.PortBindings)
+		}
+	})
+}
+
+func TestImageBuildOptionsRemovesIntermediateContainers(t *testing.T) {
+	c := &Container{ImageName: vars.DockerNameBE, Version: "2.45.0"}
+	opts := c.imageBuildOptions(nil)
+	if !opts.Remove || !opts.ForceRemove {
+		t.Fatalf("ImageBuildOptions should enable Remove and ForceRemove, got Remove=%v ForceRemove=%v", opts.Remove, opts.ForceRemove)
+	}
+	if len(opts.Tags) != 1 || opts.Tags[0] != "ssm-backend:2.45.0" {
+		t.Fatalf("unexpected Tags: %v", opts.Tags)
+	}
+}
+
+func TestEnsureNetworkIdempotent(t *testing.T) {
+	listCalls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_ping":
+			w.Header().Set("Api-Version", "1.47")
+			_, _ = w.Write([]byte("OK"))
+		case strings.HasSuffix(r.URL.Path, "/networks"):
+			listCalls++
+			_, _ = w.Write([]byte(`[{"Name":"my-net","Id":"net-123"}]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("DOCKER_HOST", "tcp://"+strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("DOCKER_API_VERSION", "")
+	t.Setenv("DOCKER_TLS_VERIFY", "")
+	t.Setenv("DOCKER_CERT_PATH", "")
+
+	oldInit, oldDC, oldCtx := dcIsInit, dc, dcCtx
+	dcIsInit = false
+	InitDockerClient()
+	defer func() {
+		dcIsInit, dc, dcCtx = oldInit, oldDC, oldCtx
+	}()
+
+	c := &Container{Network: "my-net"}
+	if err := c.EnsureNetwork(); err != nil {
+		t.Fatalf("first EnsureNetwork failed: %v", err)
+	}
+	if err := c.EnsureNetwork(); err != nil {
+		t.Fatalf("second EnsureNetwork failed: %v", err)
+	}
+	if listCalls != 1 {
+		t.Fatalf("expected EnsureNetwork to query Docker once, got %d calls", listCalls)
+	}
+}

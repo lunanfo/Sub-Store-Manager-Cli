@@ -58,10 +58,15 @@ func newContainer(cmd *cobra.Command) {
 		_, _, customEnvs = lib.ExtractEnvKey(customEnvs, vars.EnvBackendPrefix)
 	}
 
+	networkName := inputNetwork
+	if networkName == "bridge" || networkName == "default" {
+		networkName = ""
+	}
+
 	c := docker.Container{
 		ImageName:     imageName,
 		ContainerType: imageType,
-		Network:       inputNetwork,
+		Network:       networkName,
 		Private:       resolvePrivate(imageType, inputPrivate, cmd.Flags().Changed("private")),
 		Env:           lib.MergeEnv(nil, customEnvs),
 	}
@@ -70,14 +75,13 @@ func newContainer(cmd *cobra.Command) {
 		c.BackendPath = lib.NormalizeBackendPath(backendPathInput)
 	}
 
-	// 检查是否已有同名容器
+	// 检查是否已有同名容器（包含非 ssm 容器，避免白白下载和构建镜像）
 	if inputName == "" {
 		c.SetDefaultName()
 	} else {
 		c.Name = inputName
 	}
-	_, isExist := docker.GetContainerByName(c.Name)
-	if isExist {
+	if docker.ContainerNameExists(c.Name) {
 		lib.PrintError("A container with the same name already exists.", nil)
 	}
 
@@ -93,16 +97,28 @@ func newContainer(cmd *cobra.Command) {
 		}
 	}
 
-	// 设置端口
-	if inputPort == "" {
-		c.SetDefaultPort()
-	} else {
-		c.HostPort = inputPort
+	// 设置并校验端口（host / none 网络模式不使用端口映射）
+	if c.Network != "host" && c.Network != "none" {
+		if inputPort == "" {
+			c.SetDefaultPort()
+		} else {
+			c.HostPort = inputPort
+		}
+
+		if !lib.ValidatePort(c.HostPort) {
+			lib.PrintError("The port is not valid (expected 1-65535).", nil)
+		}
+		checkHost := ""
+		if c.Private {
+			checkHost = "127.0.0.1"
+		}
+		if portOk := lib.CheckPortOnHost(checkHost, c.HostPort); !portOk {
+			lib.PrintError("The port is unavailable.", nil)
+		}
 	}
 
-	// 检查端口
-	if portOk := lib.CheckPort(c.HostPort); !portOk {
-		lib.PrintError("The port is unavailable.", nil)
+	if err := c.EnsureNetwork(); err != nil {
+		lib.PrintError("Failed to prepare network:", err)
 	}
 
 	c.SetDockerfile()

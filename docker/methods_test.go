@@ -40,3 +40,13 @@ func TestFrontendDockerfileHasNoDebianBullseye(t *testing.T) {
 		t.Fatalf("embedded FrontendNginxConf is missing expected SPA directives:\n%s", FrontendNginxConf)
 	}
 }
+
+func TestBackendDockerfileUsesExecForm(t *testing.T) {
+	if !strings.Contains(DockerfileStr.NodeWithDataEnv, "ENV SUB_STORE_DATA_BASE_PATH=/app/config") ||
+		!strings.Contains(DockerfileStr.NodeWithDataEnv, `CMD ["node", "sub-store.bundle.js"]`) {
+		t.Fatalf("NodeWithDataEnv Dockerfile should use ENV + exec form CMD:\n%s", DockerfileStr.NodeWithDataEnv)
+	}
+	if !strings.Contains(DockerfileStr.Node, "exec node ../sub-store.bundle.js") {
+		t.Fatalf("Node Dockerfile should exec node to receive SIGTERM:\n%s", DockerfileStr.Node)
+	}
+}

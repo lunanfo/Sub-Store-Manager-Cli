@@ -19,9 +19,9 @@ EXPOSE 3000
 `
 
 var DockerfileStr = Dockerfile{
-	Node: nodeBase + "CMD cd config && node ../sub-store.bundle.js",
+	Node: nodeBase + "CMD cd config && exec node ../sub-store.bundle.js",
 
-	NodeWithDataEnv: nodeBase + "CMD SUB_STORE_DATA_BASE_PATH=/app/config node sub-store.bundle.js",
+	NodeWithDataEnv: nodeBase + "ENV SUB_STORE_DATA_BASE_PATH=/app/config\n\nCMD [\"node\", \"sub-store.bundle.js\"]",
 
 	FE: `FROM nginx:alpine
 

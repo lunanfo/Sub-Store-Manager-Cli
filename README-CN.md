@@ -50,7 +50,7 @@ ssm new
 
 ### update
 
-更新一个 Sub-Store Docker 容器，确保镜像已经存在且正在运行。
+更新一个已存在的 Sub-Store Docker 容器（支持运行中或已停止的容器）。
 
 ```bash
 ssm update
@@ -58,7 +58,7 @@ ssm update
 
 该命令支持以下 `flag`：
 
-- `--name` 或 `-n` ：一个正在运行的容器名称，默认名称为 `ssm-backend`。
+- `--name` 或 `-n` ：目标容器名称，默认名称为 `ssm-backend`。
 
 - `--version` 或 `-v` ：目标版本字符串（后端对应 [Sub-Store Release](https://github.com/sub-store-org/Sub-Store/releases)，前端对应 [Sub-Store-Front-End Release](https://github.com/sub-store-org/Sub-Store-Front-End/releases)），默认获取最新版本。
 

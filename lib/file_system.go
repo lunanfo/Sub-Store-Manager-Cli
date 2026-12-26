@@ -30,10 +30,11 @@ func MakeDir(path string) {
 }
 
 func MakeFile(path string) {
-	_, err := os.Create(path)
+	f, err := os.Create(path)
 	if err != nil {
 		PrintError("Failed to create file: ", err)
 	}
+	_ = f.Close()
 }
 
 func RemoveFile(path string) {
@@ -50,15 +51,23 @@ func RemoveDir(path string) {
 	}
 }
 
-func CreateTarArchive(srcPath, destPath string) error {
+func CreateTarArchive(srcPath, destPath string) (retErr error) {
 	tarFile, err := os.Create(destPath)
 	if err != nil {
 		return err
 	}
-	defer tarFile.Close()
+	defer func() {
+		if closeErr := tarFile.Close(); closeErr != nil && retErr == nil {
+			retErr = closeErr
+		}
+	}()
 
 	tarWriter := tar.NewWriter(tarFile)
-	defer tarWriter.Close()
+	defer func() {
+		if closeErr := tarWriter.Close(); closeErr != nil && retErr == nil {
+			retErr = closeErr
+		}
+	}()
 
 	return filepath.Walk(srcPath, func(filePath string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -74,10 +83,11 @@ func CreateTarArchive(srcPath, destPath string) error {
 			return nil
 		}
 
-		header, err := tar.FileInfoHeader(info, relPath)
+		header, err := tar.FileInfoHeader(info, "")
 		if err != nil {
 			return err
 		}
+		header.Name = filepath.ToSlash(relPath)
 
 		if err := tarWriter.WriteHeader(header); err != nil {
 			return err

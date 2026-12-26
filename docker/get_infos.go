@@ -94,6 +94,22 @@ func GetContainerByName(n string) (Container, bool) {
 	return Container{}, false
 }
 
+// ContainerNameExists 检查宿主机上所有 Docker 容器中是否已存在指定名称（包括非 ssm 容器）。
+func ContainerNameExists(name string) bool {
+	return containerNameInList(GetAllContainers(), name)
+}
+
+func containerNameInList(containers []container.Summary, name string) bool {
+	for _, c := range containers {
+		for _, n := range c.Names {
+			if strings.TrimPrefix(n, "/") == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isIPv4(ipStr string) bool {
 	ip := net.ParseIP(ipStr)
 	return ip != nil && ip.To4() != nil

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/docker/docker/api/types/image"
 	"sub-store-manager-cli/lib"
 	"sub-store-manager-cli/vars"
 )
@@ -31,31 +30,6 @@ func parseDockerBuildOutput(body io.Reader, out io.Writer) error {
 			return errors.New(errorMessage)
 		}
 	}
-}
-
-func formatDockerOutput(body io.ReadCloser) {
-	// 解析构建输出并格式化输出；若构建流返回 error 则立即报错退出，避免后续误删旧容器
-	if err := parseDockerBuildOutput(body, os.Stdout); err != nil {
-		lib.PrintError("Failed to build image:", err)
-	}
-}
-
-func ImageIsExist(n string, v string) bool {
-	// 检查镜像是否存在
-	images, err := dc.ImageList(dcCtx, image.ListOptions{All: true})
-	if err != nil {
-		lib.PrintError("Failed to list images:", err)
-	}
-
-	for _, image := range images {
-		for _, repoTag := range image.RepoTags {
-			if repoTag == n+":"+v {
-				return true
-			}
-		}
-	}
-
-	return false
 }
 
 func writeDockerfileToOS(d string, t string, v string) {
@@ -95,7 +69,7 @@ func writeDockerfileToOS(d string, t string, v string) {
 
 	// 写入 Dockerfile
 	dockerfilePath := filepath.Join(versionDir, "Dockerfile")
-	err := os.WriteFile(dockerfilePath, []byte(d), 0666)
+	err := os.WriteFile(dockerfilePath, []byte(d), 0644)
 	if err != nil {
 		lib.PrintError("Failed to write Dockerfile: ", err)
 	}

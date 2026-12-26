@@ -2,6 +2,7 @@ package docker
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -14,71 +15,76 @@ import (
 	"github.com/docker/go-connections/nat"
 )
 
-// createImageFromPath 从指定路径创建镜像
-func createImageFromPath(c *Container, bPath string, tPath string) {
-	// 如果旧 tar 文件存在则删除
-	if lib.CheckExist(tPath) {
-		lib.RemoveFile(tPath)
-	}
-	err := lib.CreateTarArchive(bPath, tPath)
+// createImageFromPath 从指定路径创建镜像，并在结束后清理临时 tar 与构建目录
+func createImageFromPath(c *Container, bPath string) {
+	tmpFile, err := os.CreateTemp(filepath.Dir(bPath), "ssm-build-*.tar")
 	if err != nil {
+		_ = os.RemoveAll(bPath)
+		lib.PrintError("Failed to create temp tar file:", err)
+	}
+	tPath := tmpFile.Name()
+	_ = tmpFile.Close()
+
+	cleanup := func() {
+		_ = os.Remove(tPath)
+		_ = os.RemoveAll(bPath)
+	}
+
+	if err := lib.CreateTarArchive(bPath, tPath); err != nil {
+		cleanup()
 		lib.PrintError("Failed to create tar archive:", err)
 	}
-	defer os.Remove(tPath)
 
 	tarFile, err := os.Open(tPath)
 	if err != nil {
+		cleanup()
 		lib.PrintError("Failed to open tar file:", err)
 	}
-	defer tarFile.Close()
 
-	// 构建镜像
-	c.buildImage(tarFile)
+	buildErr := c.buildImage(tarFile)
+	_ = tarFile.Close()
+	cleanup()
+	if buildErr != nil {
+		lib.PrintError("Failed to build image:", buildErr)
+	}
 }
 
 // CreateFEImage 创建前端镜像
 func createFEImage(c *Container) {
-	// 打开 Dockerfile 文件
 	buildDir := filepath.Join(vars.FEFileDir, c.Version)
-	tarPath := filepath.Join(vars.FEFileDir, "temp.tar")
 
 	// 下载对应版本前端程序文件并写入内置 nginx 配置
 	dist := filepath.Join(buildDir, "dist.zip")
-	lib.DownloadFile(fmt.Sprintf("https://github.com/sub-store-org/Sub-Store-Front-End/releases/download/%s/dist.zip", c.Version), dist)
+	if err := lib.DownloadFileWithError(fmt.Sprintf("https://github.com/sub-store-org/Sub-Store-Front-End/releases/download/%s/dist.zip", url.PathEscape(c.Version)), dist); err != nil {
+		_ = os.RemoveAll(buildDir)
+		lib.PrintError("Failed to download file:", err)
+	}
 	nginxConf := filepath.Join(buildDir, "nginx.conf")
 	if err := os.WriteFile(nginxConf, []byte(FrontendNginxConf), 0644); err != nil {
+		_ = os.RemoveAll(buildDir)
 		lib.PrintError("Failed to write nginx.conf:", err)
 	}
 	fmt.Println("Files downloaded successfully.")
 
-	createImageFromPath(c, buildDir, tarPath)
+	createImageFromPath(c, buildDir)
 }
 
 // CreateBEImage 创建后端镜像
 func createBEImage(c *Container) {
-	// 打开 Dockerfile 文件
 	buildDir := filepath.Join(vars.BEFileDir, c.Version)
-	tarPath := filepath.Join(vars.BEFileDir, "temp.tar")
 
-	// 下载对应版本后端程序文件
-	// packageJson := filepath.Join(versionDir, "package.json")
-	// downloadFile("https://raw.githubusercontent.com/sub-store-org/Sub-Store/master/backend/package.json", packageJson)
-	// lockfile := filepath.Join(versionDir, "pnpm-lock.yaml")
-	// downloadFile("https://raw.githubusercontent.com/sub-store-org/Sub-Store/master/backend/pnpm-lock.yaml", lockfile)
 	minFile := filepath.Join(buildDir, "sub-store.bundle.js")
-	lib.DownloadFile(fmt.Sprintf("https://github.com/sub-store-org/Sub-Store/releases/download/%s/sub-store.bundle.js", c.Version), minFile)
+	if err := lib.DownloadFileWithError(fmt.Sprintf("https://github.com/sub-store-org/Sub-Store/releases/download/%s/sub-store.bundle.js", url.PathEscape(c.Version)), minFile); err != nil {
+		_ = os.RemoveAll(buildDir)
+		lib.PrintError("Failed to download file:", err)
+	}
 
 	fmt.Println("Files downloaded successfully.")
-	createImageFromPath(c, buildDir, tarPath)
+	createImageFromPath(c, buildDir)
 }
 
 // CreateImage 创建镜像
 func (c *Container) CreateImage() {
-	// if ImageIsExist(v) {
-	//     fmt.Printf("The image %s is already exist, skip build. if you want rebuild it, please remove image first.\n", vars.DockerNameBE+":"+v)
-	//     return
-	// }
-
 	fmt.Println("Start building docker image, please waiting...")
 
 	if c.ImageName == "" || c.Version == "" {
@@ -100,36 +106,52 @@ func (c *Container) CreateImage() {
 	}
 }
 
-func (c *Container) buildImage(tar *os.File) {
-	// 构建镜像
-	buildOptions := build.ImageBuildOptions{
-		Context:    tar,
-		Dockerfile: "Dockerfile",
-		Tags:       []string{c.ImageName + ":" + c.Version},
+func (c *Container) imageBuildOptions(tar *os.File) build.ImageBuildOptions {
+	return build.ImageBuildOptions{
+		Context:     tar,
+		Dockerfile:  "Dockerfile",
+		Tags:        []string{c.ImageName + ":" + c.Version},
+		Remove:      true,
+		ForceRemove: true,
 	}
+}
+
+func (c *Container) buildImage(tar *os.File) error {
+	// 构建镜像
+	buildOptions := c.imageBuildOptions(tar)
 
 	buildResponse, err := dc.ImageBuild(dcCtx, buildOptions.Context, buildOptions)
 	if err != nil {
-		lib.PrintError("Failed to build image:", err)
+		return err
 	}
 	defer buildResponse.Body.Close()
 
-	// 构建输出
-	formatDockerOutput(buildResponse.Body)
-
-	fmt.Println("\nPrune build cache...")
-	_, err = dc.BuildCachePrune(dcCtx, build.CachePruneOptions{})
-	if err != nil {
-		lib.PrintError("Failed to prune build cache:", err)
+	// 解析构建输出；若构建流返回 error 则立即返回错误，避免后续误删旧容器
+	if err := parseDockerBuildOutput(buildResponse.Body, os.Stdout); err != nil {
+		return err
 	}
 
 	fmt.Println("Docker image build successfully.")
+	return nil
 }
 
-func (c *Container) StartImage() {
-	fmt.Println("Start container...")
+func isSpecialNetworkMode(netName string) bool {
+	return netName == "host" || netName == "none"
+}
 
-	// 创建一个容器并运行它
+// EnsureNetwork 确保目标自定义网络存在；默认 bridge、host、none 模式直接跳过，同一网络不重复检查。
+func (c *Container) EnsureNetwork() error {
+	if c.Network == "" || isSpecialNetworkMode(c.Network) || c.ensuredNetwork == c.Network {
+		return nil
+	}
+	if _, err := c.GetNetworkID(); err != nil {
+		return err
+	}
+	c.ensuredNetwork = c.Network
+	return nil
+}
+
+func buildContainerConfigs(c *Container) (*container.Config, *container.HostConfig, *network.NetworkingConfig) {
 	containerConfig := &container.Config{
 		Image: c.ImageName + ":" + c.Version,
 	}
@@ -141,12 +163,10 @@ func (c *Container) StartImage() {
 	}
 
 	networkConfig := &network.NetworkingConfig{}
-	if c.Network != "" {
-		_, err := c.GetNetworkID()
-		if err != nil {
-			os.Exit(1)
-		}
-
+	specialNet := isSpecialNetworkMode(c.Network)
+	if specialNet {
+		hostConfig.NetworkMode = container.NetworkMode(c.Network)
+	} else if c.Network != "" {
 		networkConfig = &network.NetworkingConfig{
 			EndpointsConfig: map[string]*network.EndpointSettings{
 				c.Network: {},
@@ -163,13 +183,15 @@ func (c *Container) StartImage() {
 		if len(c.Env) > 0 {
 			containerConfig.Env = append(containerConfig.Env, c.Env...)
 		}
-		hostConfig.PortBindings = nat.PortMap{
-			"80/tcp": []nat.PortBinding{
-				{
-					HostIP:   hostIP,
-					HostPort: c.HostPort,
+		if !specialNet {
+			hostConfig.PortBindings = nat.PortMap{
+				"80/tcp": []nat.PortBinding{
+					{
+						HostIP:   hostIP,
+						HostPort: c.HostPort,
+					},
 				},
-			},
+			}
 		}
 	case vars.ContainerTypeBE:
 		env := append([]string{}, c.Env...)
@@ -182,30 +204,49 @@ func (c *Container) StartImage() {
 		containerConfig.Env = env
 		configDir := filepath.Join(vars.ConfigDir, c.Name)
 		hostConfig.Binds = append(hostConfig.Binds, configDir+":/app/config")
-		hostConfig.PortBindings = nat.PortMap{
-			"3000/tcp": []nat.PortBinding{
-				{
-					HostIP:   hostIP,
-					HostPort: c.HostPort,
+		if !specialNet {
+			hostConfig.PortBindings = nat.PortMap{
+				"3000/tcp": []nat.PortBinding{
+					{
+						HostIP:   hostIP,
+						HostPort: c.HostPort,
+					},
 				},
-			},
+			}
 		}
 	}
+
+	return containerConfig, hostConfig, networkConfig
+}
+
+// StartImageWithError 创建并启动容器，失败时返回错误而不直接退出进程（便于 update 回滚）。
+func (c *Container) StartImageWithError() error {
+	fmt.Println("Start container...")
+
+	if err := c.EnsureNetwork(); err != nil {
+		return fmt.Errorf("failed to ensure network %q: %w", c.Network, err)
+	}
+
+	if c.ContainerType == vars.ContainerTypeBE {
+		configDir := filepath.Join(vars.ConfigDir, c.Name)
+		if err := os.MkdirAll(configDir, 0755); err != nil {
+			return fmt.Errorf("failed to create config directory %q: %w", configDir, err)
+		}
+	}
+
+	containerConfig, hostConfig, networkConfig := buildContainerConfigs(c)
 
 	resp, err := dc.ContainerCreate(dcCtx, containerConfig, hostConfig, networkConfig, nil, c.Name)
 	if err != nil {
-		lib.PrintError("Failed to create container: ", err)
+		return fmt.Errorf("failed to create container: %w", err)
 	}
 
 	// 启动容器
-	err = dc.ContainerStart(dcCtx, resp.ID, container.StartOptions{})
-	if err != nil {
-		fmt.Println("Failed to start container: ", err)
-		err = dc.ContainerRemove(dcCtx, resp.ID, container.RemoveOptions{Force: true})
-		if err != nil {
-			lib.PrintError("Failed to kill container, please kill it manually.\n", err)
+	if err := dc.ContainerStart(dcCtx, resp.ID, container.StartOptions{}); err != nil {
+		if rmErr := dc.ContainerRemove(dcCtx, resp.ID, container.RemoveOptions{Force: true}); rmErr != nil {
+			return fmt.Errorf("failed to start container: %w (also failed to remove created container: %v)", err, rmErr)
 		}
-		os.Exit(1)
+		return fmt.Errorf("failed to start container: %w", err)
 	}
 
 	fmt.Println("Container started successfully. You can use `ssm ls` to view the container status.")
@@ -214,5 +255,12 @@ func (c *Container) StartImage() {
 	}
 	for _, env := range c.Env {
 		fmt.Printf("Custom Env: %s\n", env)
+	}
+	return nil
+}
+
+func (c *Container) StartImage() {
+	if err := c.StartImageWithError(); err != nil {
+		lib.PrintError("Failed to start container:", err)
 	}
 }

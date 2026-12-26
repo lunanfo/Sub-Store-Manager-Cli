@@ -27,6 +27,7 @@ type Container struct {
 	Private         bool
 	BackendPath     string
 	Env             []string
+	ensuredNetwork  string
 }
 
 type PortInfo struct {
@@ -50,4 +51,14 @@ func InitDockerClient() {
 	dc = dockerClient
 	dcCtx = context.Background()
 	dcIsInit = true
+}
+
+// ResetDockerClientForTest resets cached Docker client state for unit tests.
+func ResetDockerClientForTest() {
+	if dc != nil {
+		_ = dc.Close()
+	}
+	dc = nil
+	dcCtx = nil
+	dcIsInit = false
 }

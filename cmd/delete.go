@@ -41,8 +41,7 @@ func deleteContainer(n string) {
 	if c.ContainerType == vars.ContainerTypeBE && deleteConfig {
 		err := os.RemoveAll(filepath.Join(vars.ConfigDir, n))
 		if err != nil {
-			fmt.Printf("container %s is deleted, but failed to clear config file: %s", n, err)
-			os.Exit(0)
+			lib.PrintError(fmt.Sprintf("container %s is deleted, but failed to clear config file:", n), err)
 		}
 	}
 }

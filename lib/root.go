@@ -3,20 +3,45 @@ package lib
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
+	"errors"
 	"net"
 	"sort"
+	"strconv"
 	"strings"
 )
 
-// CheckPort 检查端口是否可用，可用-true 不可用-false
-func CheckPort(port string) bool {
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%s", port))
+// ValidatePort 校验端口号是否为合法的 1-65535 整数
+func ValidatePort(port string) bool {
+	if port == "" || strings.TrimSpace(port) != port {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return false
+	}
+	return strconv.Itoa(n) == port
+}
+
+// CheckPortOnHost 检查指定监听地址的端口是否可用，可用-true 不可用-false
+func CheckPortOnHost(hostIP, port string) bool {
+	if !ValidatePort(port) {
+		return false
+	}
+	addr := net.JoinHostPort(hostIP, port)
+	if hostIP == "" || hostIP == "0.0.0.0" {
+		addr = ":" + port
+	}
+	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return false
 	}
 	defer listener.Close()
 	return true
+}
+
+// CheckPort 检查端口是否可用，可用-true 不可用-false
+func CheckPort(port string) bool {
+	return CheckPortOnHost("", port)
 }
 
 // GenerateBackendPath 生成随机的后端安全路径（如 /a3f9c281b4e07d6512f8）
@@ -46,12 +71,20 @@ func NormalizeBackendPath(path string) string {
 	return p
 }
 
+// ValidateEnvEntry 校验单个 -e 参数格式（KEY=VALUE，且 KEY 不可为空或包含空白字符）
+func ValidateEnvEntry(entry string) error {
+	parts := strings.SplitN(entry, "=", 2)
+	if len(parts) != 2 || parts[0] == "" || strings.ContainsAny(parts[0], " \t\r\n") {
+		return errors.New("Invalid env format (expected KEY=VALUE): " + entry)
+	}
+	return nil
+}
+
 // ValidateEnvEntries 校验 -e 参数格式（KEY=VALUE）
 func ValidateEnvEntries(entries []string) {
 	for _, entry := range entries {
-		parts := strings.SplitN(entry, "=", 2)
-		if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" {
-			PrintError("Invalid env format (expected KEY=VALUE): "+entry, nil)
+		if err := ValidateEnvEntry(entry); err != nil {
+			PrintError(err.Error(), nil)
 		}
 	}
 }

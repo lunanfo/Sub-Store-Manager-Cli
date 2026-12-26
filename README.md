@@ -52,7 +52,7 @@ this command support the following flags:
 
 ### update
 
-To update a sub-store docker container, ensure that the image already exists and is running.
+Update an existing sub-store docker container (supports both running and stopped containers).
 
 ```bash
 ssm update
@@ -60,7 +60,7 @@ ssm update
 
 this command support the following flags:
 
-- `--name` or `-n` : A name of running container, default name is `ssm-backend`.
+- `--name` or `-n` : Target container name, default name is `ssm-backend`.
 
 - `--version` or `-v` : A target release version string ([Sub-Store](https://github.com/sub-store-org/Sub-Store/releases) for backend, or [Sub-Store-Front-End](https://github.com/sub-store-org/Sub-Store-Front-End/releases) for frontend), default is latest.
 

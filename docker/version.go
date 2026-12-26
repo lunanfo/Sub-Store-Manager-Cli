@@ -34,37 +34,52 @@ func (c *Container) repoPath() string {
 	}
 }
 
-func (c *Container) getVersionInfos() (json []ReleaseInfo) {
-	_, err := lib.HC.R().SetResult(&json).Get(githubAPIBase + c.repoPath() + "/releases?per_page=100")
+func (c *Container) fetchLatestVersion() (string, error) {
+	var info ReleaseInfo
+	resp, err := lib.HC.R().SetResult(&info).Get(githubAPIBase + c.repoPath() + "/releases/latest")
 	if err != nil {
-		lib.PrintError("Failed to get versions info:", err)
+		return "", err
 	}
-	return
-}
-
-func (c *Container) getVersionStrs() (v []string) {
-	for _, info := range c.getVersionInfos() {
-		v = append(v, info.TagName)
+	if resp.IsError() {
+		return "", fmt.Errorf("GitHub API returned %s", resp.Status())
 	}
-	return
+	if info.TagName == "" {
+		return "", fmt.Errorf("no versions found")
+	}
+	return info.TagName, nil
 }
 
 func (c *Container) SetLatestVersion() {
-	versions := c.getVersionStrs()
-	if len(versions) == 0 {
-		lib.PrintError("no versions found", nil)
+	version, err := c.fetchLatestVersion()
+	if err != nil {
+		lib.PrintError("Failed to get latest version:", err)
 	}
-	c.Version = versions[0]
+	c.Version = version
+}
+
+func (c *Container) checkVersionValid() (bool, error) {
+	resp, err := lib.HC.R().Get(fmt.Sprintf(
+		"%s%s/releases/tags/%s", githubAPIBase, c.repoPath(), url.PathEscape(c.Version)))
+	if err != nil {
+		return false, err
+	}
+	switch resp.StatusCode() {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("GitHub API returned %s", resp.Status())
+	}
 }
 
 // CheckVersionValid 按 tag 精确查询，而不是遍历 release 列表。
 // 列表接口默认只返回 30 条（本仓库 BE 已有 1000+ 个 release），
 // 遍历会导致回退到较老版本时被误判为 "版本不存在"。
 func (c *Container) CheckVersionValid() bool {
-	resp, err := lib.HC.R().Get(fmt.Sprintf(
-		"%s%s/releases/tags/%s", githubAPIBase, c.repoPath(), url.PathEscape(c.Version)))
+	valid, err := c.checkVersionValid()
 	if err != nil {
 		lib.PrintError("Failed to check version:", err)
 	}
-	return resp.StatusCode() == http.StatusOK
+	return valid
 }

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	"sub-store-manager-cli/docker"
 	"sub-store-manager-cli/lib"
@@ -41,6 +42,46 @@ func resolveUpdateNetwork(oldNetwork string, networkFlag string, changed bool) s
 	return networkFlag
 }
 
+func replaceContainer(oldContainer *docker.Container, newContainer *docker.Container, versionChanged bool) error {
+	wasRunning := oldContainer.DockerContainer.State == "running"
+	if wasRunning {
+		if err := oldContainer.StopWithError(); err != nil {
+			return fmt.Errorf("failed to stop existing container: %w", err)
+		}
+	}
+
+	backupName := fmt.Sprintf("%s-ssm-backup-%d", oldContainer.Name, time.Now().UnixNano())
+	if err := oldContainer.Rename(backupName); err != nil {
+		if wasRunning {
+			_ = oldContainer.StartWithError()
+		}
+		return fmt.Errorf("failed to rename existing container for rollback: %w", err)
+	}
+
+	if err := newContainer.StartImageWithError(); err != nil {
+		lib.PrintInfo("Rolling back to previous container...")
+		if rbErr := oldContainer.Rename(oldContainer.Name); rbErr != nil {
+			return fmt.Errorf("%w (rollback rename failed: %v; backup container kept as %s)", err, rbErr, backupName)
+		}
+		if wasRunning {
+			if startErr := oldContainer.StartWithError(); startErr != nil {
+				return fmt.Errorf("%w (rollback restart failed: %v)", err, startErr)
+			}
+		}
+		return err
+	}
+
+	if err := oldContainer.DeleteWithError(); err != nil {
+		lib.PrintInfo("Warning: failed to remove backup container " + backupName + ": " + err.Error())
+	}
+	if versionChanged {
+		if err := oldContainer.DeleteImage(); err != nil {
+			lib.PrintInfo("Warning: failed to delete old image (it may still be in use by another container): " + err.Error())
+		}
+	}
+	return nil
+}
+
 func updateContainer(cmd *cobra.Command) {
 	lib.ValidateEnvEntries(inputEnvs)
 
@@ -73,24 +114,34 @@ func updateContainer(cmd *cobra.Command) {
 		}
 	}
 
-	// 获取旧容器的端口信息与绑定 HostIP（容器已停止时回退读取容器配置）
-	p, err := oldContainer.GetPortInfo()
-	if err != nil {
-		p, err = oldContainer.GetConfiguredPortInfo()
+	// 继承旧容器的自定义网络，或按用户显式传入的 --network 覆盖
+	oldNetwork := oldContainer.GetNetwork()
+	c.Network = resolveUpdateNetwork(oldNetwork, inputNetwork, cmd.Flags().Changed("network"))
+	oldSpecialNet := oldNetwork == "host" || oldNetwork == "none"
+	newSpecialNet := c.Network == "host" || c.Network == "none"
+
+	// 获取旧容器的端口信息与绑定 HostIP（容器已停止时回退读取容器配置；host/none 模式无端口映射）
+	oldPrivate := c.ContainerType == vars.ContainerTypeBE
+	if !newSpecialNet {
+		p, err := oldContainer.GetPortInfo()
 		if err != nil {
-			lib.PrintError("Failed to get port info:", err)
+			p, err = oldContainer.GetConfiguredPortInfo()
+		}
+		if err != nil {
+			if oldSpecialNet {
+				c.SetDefaultPort()
+			} else {
+				lib.PrintError("Failed to get port info:", err)
+			}
+		} else {
+			c.HostPort = p.Public
+			oldPrivate = p.HostIP == "127.0.0.1" || p.HostIP == "::1"
 		}
 	}
-	c.HostPort = p.Public
-	oldPrivate := p.HostIP == "127.0.0.1" || p.HostIP == "::1"
 	c.Private = oldPrivate
 	if cmd.Flags().Changed("private") {
 		c.Private = inputPrivate
 	}
-
-	// 继承旧容器的自定义网络，或按用户显式传入的 --network 覆盖
-	oldNetwork := oldContainer.GetNetwork()
-	c.Network = resolveUpdateNetwork(oldNetwork, inputNetwork, cmd.Flags().Changed("network"))
 
 	// 处理自定义环境变量（继承旧容器并合并新传入项）
 	customEnvOverrides := inputEnvs
@@ -98,7 +149,11 @@ func updateContainer(cmd *cobra.Command) {
 	if c.ContainerType == vars.ContainerTypeBE {
 		if pathFromEnv, found, rest := lib.ExtractEnvKey(customEnvOverrides, vars.EnvBackendPath); found {
 			if backendPathInput == "" {
-				backendPathInput = pathFromEnv
+				if pathFromEnv == "" {
+					lib.PrintInfo("Ignoring empty " + vars.EnvBackendPath + " from -e (use `--backend-path /` for root path or `--backend-path auto` for a random path)")
+				} else {
+					backendPathInput = pathFromEnv
+				}
 			}
 			customEnvOverrides = rest
 		}
@@ -122,7 +177,7 @@ func updateContainer(cmd *cobra.Command) {
 
 	versionChanged := oldContainer.Version != c.Version
 	backendPathChanged := c.ContainerType == vars.ContainerTypeBE && oldBackendPath != c.BackendPath
-	privateChanged := oldPrivate != c.Private
+	privateChanged := !newSpecialNet && oldPrivate != c.Private
 	networkChanged := oldNetwork != c.Network
 	envChanged := !lib.EnvEqual(oldCustomEnv, c.Env)
 
@@ -132,18 +187,17 @@ func updateContainer(cmd *cobra.Command) {
 		return
 	}
 
+	// 停删旧容器前先确保目标网络就绪，避免网络异常导致旧容器已被停删
+	if err := c.EnsureNetwork(); err != nil {
+		lib.PrintError("Failed to prepare network:", err)
+	}
+
 	if versionChanged {
 		c.SetDockerfile()
 		c.CreateImage()
 	}
 
-	// 删除旧容器并启动新容器，成功后再清理旧镜像，避免旧镜像仍被其他容器占用时中断更新流程
-	oldContainer.Stop()
-	oldContainer.Delete()
-	c.StartImage()
-	if versionChanged {
-		if err := oldContainer.DeleteImage(); err != nil {
-			lib.PrintInfo("Warning: failed to delete old image (it may still be in use by another container): " + err.Error())
-		}
+	if err := replaceContainer(&oldContainer, &c, versionChanged); err != nil {
+		lib.PrintError("Failed to update container:", err)
 	}
 }

@@ -59,6 +59,48 @@ func TestCheckVersionValidQueriesTagDirectly(t *testing.T) {
 	}
 }
 
+func TestFetchLatestVersionAndRateLimitErrors(t *testing.T) {
+	status := http.StatusOK
+	body := `{"tag_name":"2.45.0"}`
+	var gotPath string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	oldBase, oldHC := githubAPIBase, lib.HC
+	githubAPIBase = srv.URL
+	lib.HC = resty.New()
+	defer func() {
+		githubAPIBase, lib.HC = oldBase, oldHC
+	}()
+
+	be := Container{ContainerType: vars.ContainerTypeBE}
+	got, err := be.fetchLatestVersion()
+	if err != nil {
+		t.Fatalf("fetchLatestVersion unexpected error: %v", err)
+	}
+	if got != "2.45.0" || gotPath != "/repos/sub-store-org/Sub-Store/releases/latest" {
+		t.Fatalf("fetchLatestVersion = (%q, path=%q)", got, gotPath)
+	}
+
+	// Simulate GitHub API 403 rate limit
+	status = http.StatusForbidden
+	body = `{"message":"API rate limit exceeded"}`
+	if _, err := be.fetchLatestVersion(); err == nil {
+		t.Fatal("expected error on 403 rate limit from fetchLatestVersion")
+	}
+
+	be.Version = "2.45.0"
+	if valid, err := be.checkVersionValid(); err == nil || valid {
+		t.Fatalf("expected error on 403 rate limit from checkVersionValid, got valid=%v err=%v", valid, err)
+	}
+}
+
 // TestSplitImageRef 覆盖带 registry 端口的镜像引用，旧实现按 ":" 切分会漏掉这类容器。
 func TestSplitImageRef(t *testing.T) {
 	cases := []struct {
